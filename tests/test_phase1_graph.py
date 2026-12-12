@@ -71,9 +71,13 @@ def test_clarify_interrupt_and_resume(monkeypatch):
     def fake_fetch(state, llm=None):
         return {"messages": [AIMessage(content="Done")], "tool_call_rounds": 1}
 
+    def fake_write_brief(state, llm=None):
+        return {"brief": {"summary": "Fake brief"}}
+
     monkeypatch.setattr("scout.graph.assess_clarity", fake_assess)
     monkeypatch.setattr("scout.graph.plan_search", fake_plan)
     monkeypatch.setattr("scout.graph.fetch_postings", fake_fetch)
+    monkeypatch.setattr("scout.graph.write_brief", fake_write_brief)
 
     graph = build_graph()
     cfg = {"configurable": {"thread_id": "test-thread-1"}}

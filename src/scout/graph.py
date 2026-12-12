@@ -8,12 +8,14 @@ from scout.nodes import (
     aggregate,
     analyse_batches,
     assess_clarity,
+    broaden_search,
     clarify,
     dedupe_filter,
     fetch_postings,
     intake,
     plan_search,
     route_after_clarity,
+    route_after_dedupe,
     route_tool_calls,
     write_brief,
 )
@@ -32,6 +34,7 @@ def build_graph(checkpointer=None):
     builder.add_node("fetch_postings", fetch_postings)
     builder.add_node("tools", ToolNode([search_adzuna_jobs]))
     builder.add_node("dedupe_filter", dedupe_filter)
+    builder.add_node("broaden_search", broaden_search)
     builder.add_node("analyse_batches", analyse_batches)
     builder.add_node("aggregate", aggregate)
     builder.add_node("write_brief", write_brief)
@@ -54,10 +57,15 @@ def build_graph(checkpointer=None):
     )
     builder.add_edge("tools", "fetch_postings")
 
-    builder.add_edge("dedupe_filter", "analyse_batches")
+    builder.add_conditional_edges(
+        "dedupe_filter",
+        route_after_dedupe,
+        {"broaden_search": "broaden_search", "analyse_batches": "analyse_batches"},
+    )
+    builder.add_edge("broaden_search", "fetch_postings")
+
     builder.add_edge("analyse_batches", "aggregate")
     builder.add_edge("aggregate", "write_brief")
     builder.add_edge("write_brief", END)
 
     return builder.compile(checkpointer=checkpointer or MemorySaver())
-

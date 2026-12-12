@@ -7,12 +7,22 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from langgraph.types import interrupt
 
 from scout.config import (
+    BATCH_SIZE,
     GEMINI_FALLBACK_MODEL,
     MAX_CLARIFY_ROUNDS,
+    MAX_SEARCH_RETRIES,
     MAX_TOOL_CALL_ROUNDS,
+    MIN_POSTINGS_THRESHOLD,
     get_llm,
 )
-from scout.schemas import ClarityAssessment, SearchPlan
+from scout.metrics import compute_all_metrics
+from scout.schemas import (
+    BatchExtractionResult,
+    ClarityAssessment,
+    MarketBrief,
+    RunNotes,
+    SearchPlan,
+)
 from scout.state import ScoutState
 from scout.tools import search_adzuna_jobs
 
@@ -85,7 +95,9 @@ def assess_clarity(state: ScoutState, llm=None) -> dict[str, Any]:
 
     return {
         "is_clear": result.is_clear,
-        "clarifying_questions": result.questions[:3] if not result.is_clear else state.get("clarifying_questions", []),
+        "clarifying_questions": result.questions[:3]
+        if not result.is_clear
+        else state.get("clarifying_questions", []),
         "assumptions": assumptions,
     }
 
@@ -193,8 +205,9 @@ def dedupe_filter(state: ScoutState) -> dict[str, Any]:
             continue
         if payload.get("ok") is False and payload.get("error"):
             err = str(payload["error"])
-            errors.append(err)
-            run_notes.append(f"Adzuna tool warning: {err}")
+            if err not in errors:
+                errors.append(err)
+                run_notes.append(f"Adzuna tool warning: {err}")
         for item in payload.get("postings") or []:
             raw.append(item)
 
@@ -218,6 +231,15 @@ def dedupe_filter(state: ScoutState) -> dict[str, Any]:
         seen_keys.add(sig)
         deduped.append(p)
 
+    retry_count = state.get("retry_count", 0)
+    if len(deduped) < MIN_POSTINGS_THRESHOLD and retry_count >= MAX_SEARCH_RETRIES:
+        note = (
+            f"Search retries exhausted ({retry_count}/{MAX_SEARCH_RETRIES}); "
+            f"proceeding with {len(deduped)} postings."
+        )
+        if note not in run_notes:
+            run_notes.append(note)
+
     return {
         "raw_postings": raw,
         "postings": deduped,
@@ -226,31 +248,205 @@ def dedupe_filter(state: ScoutState) -> dict[str, Any]:
     }
 
 
-# --- Phase 1 Stubs (replaced with full analysis & brief generation in Phase 2) ---
+def route_after_dedupe(state: ScoutState) -> str:
+    """Broaden search if postings are below threshold and retries remain; else analyse."""
+    postings = state.get("postings") or []
+    retry_count = state.get("retry_count", 0)
+    if len(postings) < MIN_POSTINGS_THRESHOLD and retry_count < MAX_SEARCH_RETRIES:
+        return "broaden_search"
+    return "analyse_batches"
 
 
-def analyse_batches(state: ScoutState) -> dict[str, Any]:
-    """Phase 1 stub: pass through without LLM extraction."""
-    return {"batch_results": []}
+def broaden_search(state: ScoutState) -> dict[str, Any]:
+    """Widen search parameters (recency window and/or location) and trigger refetch."""
+    retry_count = state.get("retry_count", 0) + 1
+    plan = dict(state.get("search_plan") or {})
+    run_notes = list(state.get("run_notes") or [])
+    assumptions = list(state.get("assumptions") or [])
+
+    if retry_count == 1:
+        plan["max_days_old"] = max(int(plan.get("max_days_old", 30)), 60)
+        msg_text = (
+            f"Only {len(state.get('postings') or [])} postings found. Broaden retry 1/2: "
+            f"increase max_days_old to {plan['max_days_old']} and try broader title variants "
+            f"for {plan.get('location', '')} in country '{plan.get('country', 'us')}'."
+        )
+    else:
+        plan["max_days_old"] = 90
+        plan["location"] = ""
+        msg_text = (
+            f"Still only {len(state.get('postings') or [])} postings. Broaden retry 2/2: "
+            f"search country-wide ('{plan.get('country', 'us')}') with where='' and max_days_old=90."
+        )
+
+    note = f"Broadened search (retry {retry_count}/{MAX_SEARCH_RETRIES}): {msg_text}"
+    run_notes.append(note)
+    assumptions.append(note)
+
+    return {
+        "retry_count": retry_count,
+        "search_plan": plan,
+        "tool_call_rounds": 0,
+        "run_notes": run_notes,
+        "assumptions": assumptions,
+        "messages": [HumanMessage(content=msg_text)],
+    }
+
+
+def _extract_one_batch(batch: list[dict[str, Any]], llm=None) -> list[dict[str, Any]]:
+    """Run structured per-posting extraction on a single batch of postings."""
+    compact = [
+        {
+            "posting_id": str(p.get("id", "")),
+            "title": p.get("title", ""),
+            "company": p.get("company", ""),
+            "description": (p.get("description") or "")[:450],
+        }
+        for p in batch
+    ]
+    prompt = (
+        "Extract structured fields for each job posting below.\n"
+        "For each posting, return:\n"
+        "- posting_id: exact ID from input\n"
+        "- normalised_title: clean standard job title\n"
+        "- seniority: one of junior, mid, senior, lead, unspecified\n"
+        "- skills: list of distinct technical/domain skills explicitly mentioned in the title or snippet.\n"
+        "Do NOT invent skills not present in the text.\n\n"
+        f"Postings:\n{json.dumps(compact)}"
+    )
+    res: BatchExtractionResult = _structured_llm(BatchExtractionResult, llm=llm).invoke(prompt)
+    return [item.model_dump() for item in res.extractions]
+
+
+def analyse_batches(state: ScoutState, llm=None) -> dict[str, Any]:
+    """Split postings into ~50-posting batches and merge LLM structured extractions."""
+    postings = state.get("postings") or []
+    run_notes = list(state.get("run_notes") or [])
+
+    if not postings:
+        run_notes.append("No postings retrieved; skipping batch skill extraction.")
+        return {"batch_results": [], "run_notes": run_notes}
+
+    extractions: list[dict[str, Any]] = []
+    for i in range(0, len(postings), BATCH_SIZE):
+        chunk = postings[i : i + BATCH_SIZE]
+        extractions.extend(_extract_one_batch(chunk, llm=llm))
+
+    limitation = "Adzuna descriptions are truncated snippets; skill extraction reflects snippet mentions only."
+    if limitation not in run_notes:
+        run_notes.append(limitation)
+
+    return {"batch_results": extractions, "run_notes": run_notes}
 
 
 def aggregate(state: ScoutState) -> dict[str, Any]:
-    """Phase 1 stub: record basic posting count."""
-    return {"metrics": {"posting_count": len(state.get("postings") or [])}}
+    """Compute all deterministic market metrics in Python from postings + extractions."""
+    postings = state.get("postings") or []
+    extractions = state.get("batch_results") or []
+    req = state.get("request") or {}
+    country = req.get("country") or (state.get("search_plan") or {}).get("country") or "us"
+    currency = req.get("currency") or ""
+
+    metrics, salary_notes = compute_all_metrics(
+        postings=postings,
+        extractions=extractions,
+        country=country,
+        target_currency=currency,
+    )
+
+    run_notes = list(state.get("run_notes") or [])
+    for note in salary_notes:
+        if note not in run_notes:
+            run_notes.append(note)
+
+    return {"metrics": metrics, "run_notes": run_notes}
 
 
-def write_brief(state: ScoutState) -> dict[str, Any]:
-    """Phase 1 stub: return a minimal placeholder brief."""
-    count = len(state.get("postings") or [])
-    return {
-        "brief": {
-            "summary": f"Phase 1 skeleton: gathered {count} deduplicated postings.",
-            "run_notes": {
-                "questions_asked": state.get("clarifying_questions") or [],
-                "answers_given": state.get("user_answers") or [],
-                "postings_analysed": count,
-                "assumptions": state.get("assumptions") or [],
-            },
-        }
-    }
+def write_brief(state: ScoutState, llm=None) -> dict[str, Any]:
+    """Generate the final structured MarketBrief from computed metrics JSON."""
+    metrics = state.get("metrics") or {}
+    req = state.get("request") or {}
+    postings = state.get("postings") or []
+    questions = state.get("clarifying_questions") or []
+    answers = state.get("user_answers") or []
+    assumptions = list(state.get("assumptions") or [])
+    run_notes = list(state.get("run_notes") or [])
 
+    role_label = req.get("role", "the target role")
+    loc_label = req.get("location", "the target location")
+    prompt = (
+        f"Write a concise, evidence-backed Talent Market Brief about the target role '{role_label}' "
+        f"in '{loc_label}' (the audience reading this brief is a Customer Success Manager, NOT the job role).\n"
+        "STRICT RULES:\n"
+        f"1. Suggested Title and Summary MUST be about '{role_label}' in '{loc_label}'.\n"
+        "2. Every number you cite MUST come directly from the computed metrics JSON below. Do NOT invent numbers.\n"
+        "3. Use the exact confidence tags from metrics['confidence'] and exact n_postings counts.\n"
+        "4. Use the exact hiring_outlook label and reason from metrics['hiring_outlook'].\n"
+        "5. If metrics['salary']['disclosed_count'] == 0, set salary_band to 'Not disclosed' and state "
+        "explicitly that no postings disclosed pay. Otherwise use p25 - p75 (and median) from metrics['salary'].\n"
+        "6. If metrics['salary']['converted'] is True, state explicitly that salaries were converted using "
+        "approximate FX rates.\n"
+        "7. Summary must be 2-3 sentences.\n\n"
+        f"Request: {json.dumps(req)}\n"
+        f"Computed Metrics JSON:\n{json.dumps(metrics, indent=2)}\n"
+        f"Assumptions & Run Notes:\n{json.dumps(assumptions + run_notes, indent=2)}"
+    )
+
+    brief_obj: MarketBrief = _structured_llm(MarketBrief, llm=llm).invoke(prompt)
+
+    # Guarantee audit fields are populated deterministically from state.
+    combined_assumptions = list(dict.fromkeys(assumptions + run_notes))
+    brief_obj.run_notes = RunNotes(
+        questions_asked=questions,
+        answers_given=answers,
+        postings_analysed=len(postings),
+        assumptions=combined_assumptions,
+    )
+
+    return {"brief": brief_obj.model_dump()}
+
+
+def render_brief_markdown(brief: dict[str, Any]) -> str:
+    """Render a MarketBrief dict as clean, readable Markdown."""
+    lines = ["# Talent Market Brief", "", "## Summary", brief.get("summary", ""), ""]
+
+    outlook = brief.get("hiring_outlook") or {}
+    lines.extend(
+        [
+            "## Hiring Outlook",
+            f"**{outlook.get('label', 'Unknown')}** — {outlook.get('reason', '')}",
+            "",
+            "## Key Insights",
+        ]
+    )
+    for ins in brief.get("insights") or []:
+        lines.append(
+            f"- **[{ins.get('confidence', 'Low')} | n={ins.get('n_postings', 0)}]** {ins.get('text', '')}"
+        )
+
+    rec = brief.get("recommendations") or {}
+    lines.extend(
+        [
+            "",
+            "## Recommendations",
+            f"- **Suggested Title:** {rec.get('suggested_title', '')}",
+            f"- **Salary Band:** {rec.get('salary_band', 'Not disclosed')}",
+            f"- **Top Skills to Lead With:** {', '.join(rec.get('top_skills') or [])}",
+            "",
+            "## Run Notes",
+        ]
+    )
+    rn = brief.get("run_notes") or {}
+    lines.append(f"- **Postings Analysed:** {rn.get('postings_analysed', 0)}")
+    if rn.get("questions_asked"):
+        lines.append("- **Clarifying Questions:**")
+        for q in rn["questions_asked"]:
+            lines.append(f"  - {q}")
+    if rn.get("answers_given"):
+        lines.append(f"- **User Answers:** {'; '.join(rn['answers_given'])}")
+    if rn.get("assumptions"):
+        lines.append("- **Assumptions & Limitations:**")
+        for a in rn["assumptions"]:
+            lines.append(f"  - {a}")
+
+    return "\n".join(lines) + "\n"

@@ -47,3 +47,40 @@ This guide explains the core files line-by-line so you can defend every design d
   - Parses `ToolMessage` JSON payloads from `messages`, logs any `ok=False` errors into `run_notes` and `errors` (without crashing), and deduplicates postings by `id` and `(title, company, location)` signature.
   - *What breaks if removed?* Calling multiple title variants (e.g. `"Data Analyst"` and `"Business Data Analyst"`) would double-count the same job postings in metrics.
 
+
+---
+
+## Phase 2: `src/scout/metrics.py` (Deterministic Computation)
+
+The core rule is **LLM extracts, Python computes**. Every number in the brief is produced here so the LLM cannot hallucinate counts, medians, or confidence levels.
+
+- **`SKILL_ALIASES` & `normalise_skill(raw_skill)`**:
+  - Maps spelling variants (`"postgres"`, `"js"`, `"powerbi"`) to canonical names (`"PostgreSQL"`, `"JavaScript"`, `"Power BI"`).
+  - *What breaks if removed?* `"Postgres"` and `"PostgreSQL"` would be counted as two separate skills, under-reporting true employer demand.
+- **`compute_skill_metrics(extractions, total_postings)`**:
+  - Uses a `set` per posting (`unique_in_posting`) before incrementing `Counter` so a posting that repeats `"SQL"` three times only counts once.
+  - *What breaks if the per-posting `set` is removed?* Verbose job descriptions would skew skill rankings.
+- **`compute_confidence(n_postings, consistent)`**:
+  - Reads `CONFIDENCE_HIGH_MIN_POSTINGS = 30` and `CONFIDENCE_MEDIUM_MIN_POSTINGS = 10` from `config.py`.
+  - *What breaks if delegated to the LLM?* The LLM could label a 4-posting sample as `"High"` confidence.
+- **`_annualise_salary` & `compute_salary_metrics`**:
+  - Explicitly skips `salary_is_predicted == "1"` (Adzuna estimates, not employer-disclosed pay).
+  - Normalises hourly (`< 200` USD or `< 2000` INR -> `x2080`) and monthly (`<= 15,000` USD or `<= 300,000` INR -> `x12`) values to annual.
+  - Drops statistical outliers via `1.5 * IQR` when `n >= 4`.
+  - Reports in the local currency of `country` by default; converts via `FX_RATES_TO_USD` **only** if `request.currency` differs, logging the approximate rates and `FX_AS_OF_DATE`.
+  - *What breaks if `salary_is_predicted` filtering or `_annualise_salary` is removed?* Estimated salaries would inflate disclosure rates, and an hourly rate like `$60/hr` averaged with `$120,000/yr` would corrupt the median.
+- **`compute_hiring_outlook`**:
+  - Deterministically picks `Competitive`, `Hard to fill`, or `Favourable` from posting volume, unique employers, 7-day recency, and pay disclosure share.
+
+---
+
+## Phase 2 Additions to `nodes.py` & `graph.py`
+
+- **`route_after_dedupe` & `broaden_search`**:
+  - If `len(postings) < MIN_POSTINGS_THRESHOLD (15)` and `retry_count < 2`, `broaden_search` widens `max_days_old` (retry 1) and then drops city restriction to country-wide (retry 2), resetting `tool_call_rounds = 0` and looping back to `fetch_postings`.
+  - *What breaks if `retry_count` cap is removed?* Niche roles with <15 postings nationwide would loop forever.
+- **`analyse_batches`**:
+  - Chunks `postings` into batches of `BATCH_SIZE = 50` and calls `_extract_one_batch` (structured output) so large result sets stay within the context window.
+- **`aggregate` & `write_brief`**:
+  - `aggregate` runs `compute_all_metrics` and stores `metrics` in state.
+  - `write_brief` passes **only** `metrics` JSON (not raw postings) to `_structured_llm(MarketBrief)` and deterministically populates `run_notes` from state.

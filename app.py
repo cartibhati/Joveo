@@ -12,10 +12,18 @@ from langgraph.types import Command
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
 from scout.graph import build_graph
+from scout.nodes import render_brief_markdown
 
 
-def run_cli(role: str, location: str, seniority: str = "", remote: str = "", currency: str = "") -> dict:
-    """Run the Talent Market Scout graph interactively from the terminal."""
+def run_cli(
+    role: str,
+    location: str,
+    seniority: str = "",
+    remote: str = "",
+    currency: str = "",
+    out_dir: str = "outputs",
+) -> dict:
+    """Run the Talent Market Scout graph interactively and write brief.json + brief.md."""
     graph = build_graph()
     thread_id = str(uuid.uuid4())
     config = {"configurable": {"thread_id": thread_id}}
@@ -42,10 +50,18 @@ def run_cli(role: str, location: str, seniority: str = "", remote: str = "", cur
         answer = input("\nYour answer: ").strip()
         result = graph.invoke(Command(resume=answer), config=config)
 
+    brief = result.get("brief") or {}
+    md_text = render_brief_markdown(brief)
+
+    out_path = Path(out_dir)
+    out_path.mkdir(parents=True, exist_ok=True)
+    (out_path / "brief.json").write_text(json.dumps(brief, indent=2), encoding="utf-8")
+    (out_path / "brief.md").write_text(md_text, encoding="utf-8")
+
     print("\n--- Run Complete ---")
-    print(f"Search plan: {json.dumps(result.get('search_plan', {}), indent=2)}")
-    print(f"Raw postings: {len(result.get('raw_postings', []))} | Deduped postings: {len(result.get('postings', []))}")
-    print(f"Brief: {json.dumps(result.get('brief', {}), indent=2)}")
+    print(f"Raw postings: {len(result.get('raw_postings', []))} | Deduped: {len(result.get('postings', []))}")
+    print(f"Saved: {out_path / 'brief.json'} and {out_path / 'brief.md'}\n")
+    print(md_text)
     return result
 
 
@@ -56,6 +72,7 @@ def main():
     parser.add_argument("--seniority", default="", help="Optional seniority")
     parser.add_argument("--remote", default="", help="Optional remote/on-site preference")
     parser.add_argument("--currency", default="", help="Optional target currency (e.g. USD, INR)")
+    parser.add_argument("--out-dir", default="outputs", help="Directory to write brief.json and brief.md")
     args = parser.parse_args()
     run_cli(
         role=args.role,
@@ -63,9 +80,9 @@ def main():
         seniority=args.seniority,
         remote=args.remote,
         currency=args.currency,
+        out_dir=args.out_dir,
     )
 
 
 if __name__ == "__main__":
     main()
-

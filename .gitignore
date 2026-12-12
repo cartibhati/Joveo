@@ -4,4 +4,5 @@ __pycache__/
 .venv/
 *Assessment*.pdf
 .pytest_cache/
+outputs/
 
