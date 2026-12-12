@@ -1,0 +1,50 @@
+{
+  "summary": "The talent market for Data Analyst in Bangalore features 24 active postings from 22 unique employers, indicating a healthy flow of opportunities. With 9 positions posted in the last 7 days and a median listing age of 8.9 days, hiring managers can expect steady candidate engagement. Salaries are largely undisclosed, making competitive positioning reliant on top requested skills.",
+  "insights": [
+    {
+      "text": "Out of 24 total postings, 9 were posted in the last 7 days, showing active market momentum.",
+      "confidence": "Medium",
+      "n_postings": 24
+    },
+    {
+      "text": "Only 2 postings disclosed salary details, limiting direct pay benchmarking.",
+      "confidence": "Low",
+      "n_postings": 24
+    },
+    {
+      "text": "SQL is the most demanded skill, appearing in 3 out of 24 postings.",
+      "confidence": "Medium",
+      "n_postings": 24
+    }
+  ],
+  "recommendations": {
+    "suggested_title": "Data Analyst",
+    "salary_band": "INR 1487500 - 1562500",
+    "top_skills": [
+      "SQL",
+      "Power BI",
+      "Data Analytics",
+      "Power Query",
+      "DAX",
+      "UPI",
+      "SAS",
+      "Python",
+      "Risk Analytics",
+      "PL/SQL"
+    ]
+  },
+  "hiring_outlook": {
+    "label": "Favourable",
+    "reason": "Moderate demand (24 postings across 22 employers, 9 in the last 7 days) with manageable competition."
+  },
+  "run_notes": {
+    "questions_asked": [],
+    "answers_given": [],
+    "postings_analysed": 24,
+    "assumptions": [
+      "Assumed no specific seniority requirement given it was left blank.",
+      "Assumed no remote preference specified, focusing on on-site or general listings in Bangalore.",
+      "Adzuna descriptions are truncated snippets; skill extraction reflects snippet mentions only."
+    ]
+  }
+}

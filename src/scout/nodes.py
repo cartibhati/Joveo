@@ -4,7 +4,7 @@ import json
 from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
-from langgraph.types import interrupt
+from langgraph.types import Send, interrupt
 
 from scout.config import (
     BATCH_SIZE,
@@ -149,6 +149,38 @@ def plan_search(state: ScoutState, llm=None) -> dict[str, Any]:
     plan_dict = plan.model_dump()
     req["country"] = plan.country.lower()
 
+    return {
+        "request": req,
+        "search_plan": plan_dict,
+    }
+
+
+def approve_plan(state: ScoutState) -> dict[str, Any]:
+    """Second pause: let the user approve or edit the search plan before fetching."""
+    plan = dict(state.get("search_plan") or {})
+    req = dict(state.get("request") or {})
+    assumptions = list(state.get("assumptions") or [])
+
+    feedback = interrupt({"plan": plan})
+
+    if isinstance(feedback, dict):
+        plan.update({k: v for k, v in feedback.items() if v not in (None, "")})
+        if "country" in plan:
+            req["country"] = str(plan["country"]).lower()
+        assumptions.append(f"User edited search plan: {json.dumps(feedback)}")
+    elif isinstance(feedback, str) and feedback.strip() and feedback.strip().lower() not in {"ok", "yes", "approve", "approved", "y"}:
+        # Try parsing JSON edits; otherwise treat as a location/title note
+        try:
+            parsed = json.loads(feedback)
+            if isinstance(parsed, dict):
+                plan.update(parsed)
+                if "country" in plan:
+                    req["country"] = str(plan["country"]).lower()
+                assumptions.append(f"User edited search plan: {json.dumps(parsed)}")
+        except json.JSONDecodeError:
+            plan["title_variants"] = [feedback.strip()]
+            assumptions.append(f"User updated search title to: {feedback.strip()}")
+
     system_msg = SystemMessage(
         content=(
             "You are a job market researcher. Use the `search_adzuna_jobs` tool to fetch real job postings "
@@ -158,12 +190,13 @@ def plan_search(state: ScoutState, llm=None) -> dict[str, Any]:
         )
     )
     human_msg = HumanMessage(
-        content=f"Execute this search plan using `search_adzuna_jobs`:\n{json.dumps(plan_dict)}"
+        content=f"Execute this approved search plan using `search_adzuna_jobs`:\n{json.dumps(plan)}"
     )
 
     return {
         "request": req,
-        "search_plan": plan_dict,
+        "search_plan": plan,
+        "assumptions": assumptions,
         "messages": [system_msg, human_msg],
     }
 
@@ -248,13 +281,18 @@ def dedupe_filter(state: ScoutState) -> dict[str, Any]:
     }
 
 
-def route_after_dedupe(state: ScoutState) -> str:
-    """Broaden search if postings are below threshold and retries remain; else analyse."""
+def route_after_dedupe(state: ScoutState) -> str | list[Send]:
+    """Broaden search if postings are below threshold and retries remain; else fan out batches via Send."""
     postings = state.get("postings") or []
     retry_count = state.get("retry_count", 0)
     if len(postings) < MIN_POSTINGS_THRESHOLD and retry_count < MAX_SEARCH_RETRIES:
         return "broaden_search"
-    return "analyse_batches"
+    if not postings:
+        return [Send("analyse_batch", {"batch": []})]
+    return [
+        Send("analyse_batch", {"batch": postings[i : i + BATCH_SIZE]})
+        for i in range(0, len(postings), BATCH_SIZE)
+    ]
 
 
 def broaden_search(state: ScoutState) -> dict[str, Any]:
@@ -318,25 +356,23 @@ def _extract_one_batch(batch: list[dict[str, Any]], llm=None) -> list[dict[str, 
     return [item.model_dump() for item in res.extractions]
 
 
+def analyse_batch(state: dict[str, Any], llm=None) -> dict[str, Any]:
+    """Analyse a single batch of postings (invoked in parallel via LangGraph Send API)."""
+    batch = state.get("batch") or []
+    if not batch:
+        return {"batch_results": []}
+    return {"batch_results": _extract_one_batch(batch, llm=llm)}
+
+
 def analyse_batches(state: ScoutState, llm=None) -> dict[str, Any]:
-    """Split postings into ~50-posting batches and merge LLM structured extractions."""
+    """Sequential fallback helper for analysing all postings in ~50-posting batches."""
     postings = state.get("postings") or []
-    run_notes = list(state.get("run_notes") or [])
-
     if not postings:
-        run_notes.append("No postings retrieved; skipping batch skill extraction.")
-        return {"batch_results": [], "run_notes": run_notes}
-
+        return {"batch_results": []}
     extractions: list[dict[str, Any]] = []
     for i in range(0, len(postings), BATCH_SIZE):
-        chunk = postings[i : i + BATCH_SIZE]
-        extractions.extend(_extract_one_batch(chunk, llm=llm))
-
-    limitation = "Adzuna descriptions are truncated snippets; skill extraction reflects snippet mentions only."
-    if limitation not in run_notes:
-        run_notes.append(limitation)
-
-    return {"batch_results": extractions, "run_notes": run_notes}
+        extractions.extend(_extract_one_batch(postings[i : i + BATCH_SIZE], llm=llm))
+    return {"batch_results": extractions}
 
 
 def aggregate(state: ScoutState) -> dict[str, Any]:
@@ -355,6 +391,15 @@ def aggregate(state: ScoutState) -> dict[str, Any]:
     )
 
     run_notes = list(state.get("run_notes") or [])
+    if postings:
+        limitation = "Adzuna descriptions are truncated snippets; skill extraction reflects snippet mentions only."
+        if limitation not in run_notes:
+            run_notes.append(limitation)
+    else:
+        no_post_note = "No postings retrieved; skipping batch skill extraction."
+        if no_post_note not in run_notes:
+            run_notes.append(no_post_note)
+
     for note in salary_notes:
         if note not in run_notes:
             run_notes.append(note)

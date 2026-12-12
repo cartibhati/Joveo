@@ -84,3 +84,18 @@ The core rule is **LLM extracts, Python computes**. Every number in the brief is
 - **`aggregate` & `write_brief`**:
   - `aggregate` runs `compute_all_metrics` and stores `metrics` in state.
   - `write_brief` passes **only** `metrics` JSON (not raw postings) to `_structured_llm(MarketBrief)` and deterministically populates `run_notes` from state.
+
+---
+
+## Phase 3: Parallel `Send` API, Second Pause & Streamlit UI
+
+- **`state.py` (`batch_results: Annotated[list[dict[str, Any]], operator.add]`)**:
+  - Uses Python's `operator.add` reducer so parallel `analyse_batch` nodes can each return `{"batch_results": [...]}` and LangGraph concatenates them safely.
+  - *What breaks if `operator.add` is removed?* Parallel `Send` branches would raise `InvalidUpdateError` because multiple nodes cannot overwrite the same non-reducer key in one superstep.
+- **`nodes.py` (`route_after_dedupe` + `analyse_batch`)**:
+  - When `len(postings) >= 15` (or retries are exhausted), `route_after_dedupe` returns a list of `Send("analyse_batch", {"batch": chunk})` objects (50 postings each), bounded by `max_concurrency=2` in `config` to respect Gemini free-tier RPM limits.
+  - *What breaks if `analyse_batch` wrote to `run_notes`?* `run_notes` has no reducer, so parallel branches writing to it would collide; instead, `aggregate` writes `run_notes` after the fan-in.
+- **`nodes.py` (`approve_plan`)**:
+  - Adds a second `interrupt({"plan": plan})` after `plan_search` so the user can review or edit `title_variants`, `location`, `country`, or `max_days_old` before any Adzuna API calls run.
+- **`ui.py` (Streamlit)**:
+  - Stores `graph` and `thread_id` in `st.session_state`, inspects `res["__interrupt__"][0].value` for `"questions"` or `"plan"`, and resumes via `Command(resume=...)` followed by `st.rerun()`.

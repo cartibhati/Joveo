@@ -1,0 +1,54 @@
+{
+  "summary": "The talent market for Engineer positions in Texas features 50 active postings driven by 27 unique employers. With strong recent momentum shown by 29 postings in the last 7 days, hiring managers must navigate a competitive landscape. Compensation transparency is limited, with only 6 postings disclosing salary information.",
+  "insights": [
+    {
+      "text": "Out of 50 total postings, 29 were published in the last 7 days, indicating fast-moving hiring activity.",
+      "confidence": "High",
+      "n_postings": 50
+    },
+    {
+      "text": "Only 6 out of 50 total postings disclosed salary information, reflecting low pay transparency in this market.",
+      "confidence": "Low",
+      "n_postings": 50
+    },
+    {
+      "text": "Top required skills across the 50 postings include Java, C++, and Python.",
+      "confidence": "High",
+      "n_postings": 50
+    }
+  ],
+  "recommendations": {
+    "suggested_title": "Engineer",
+    "salary_band": "USD 138,750 - USD 197,000 (Median: USD 169,000)",
+    "top_skills": [
+      "Java",
+      "C++",
+      "Python",
+      "C",
+      "TypeScript",
+      "Linux",
+      "Lucene"
+    ]
+  },
+  "hiring_outlook": {
+    "label": "Competitive",
+    "reason": "High active volume (50 postings across 27 employers, 29 in the last 7 days); pay transparency (12%) and clear skill positioning matter."
+  },
+  "run_notes": {
+    "questions_asked": [
+      "What specific engineering discipline are you looking for (e.g., Software, Mechanical, Civil)?",
+      "Which city in Texas are you targeting, or are you looking for remote candidates across the state?"
+    ],
+    "answers_given": [
+      "Software Engineer, Austin, Texas"
+    ],
+    "postings_analysed": 50,
+    "assumptions": [
+      "Software engineering discipline selected based on user clarification",
+      "Austin, Texas selected as the primary location",
+      "No specific remote or currency preferences provided, defaulting to standard local employment terms",
+      "Adzuna descriptions are truncated snippets; skill extraction reflects snippet mentions only.",
+      "Excluded 44 Adzuna-predicted salaries (salary_is_predicted == '1')."
+    ]
+  }
+}

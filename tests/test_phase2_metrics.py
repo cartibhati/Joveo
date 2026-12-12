@@ -101,9 +101,13 @@ def test_recency_and_employers():
 
 
 def test_route_after_dedupe_and_broaden_search():
+    from langgraph.types import Send
+
     assert route_after_dedupe({"postings": [{"id": "1"}], "retry_count": 0}) == "broaden_search"
-    assert route_after_dedupe({"postings": [{"id": "1"}], "retry_count": 2}) == "analyse_batches"
-    assert route_after_dedupe({"postings": [{"id": str(i)} for i in range(15)], "retry_count": 0}) == "analyse_batches"
+    res_exhausted = route_after_dedupe({"postings": [{"id": "1"}], "retry_count": 2})
+    assert isinstance(res_exhausted, list) and res_exhausted[0] == Send("analyse_batch", {"batch": [{"id": "1"}]})
+    res_enough = route_after_dedupe({"postings": [{"id": str(i)} for i in range(15)], "retry_count": 0})
+    assert isinstance(res_enough, list) and res_enough[0].node == "analyse_batch"
 
     out1 = broaden_search({"postings": [], "retry_count": 0, "search_plan": {"location": "Austin", "country": "us", "max_days_old": 30}})
     assert out1["retry_count"] == 1

@@ -1,5 +1,6 @@
 """Typed LangGraph state schema for Talent Market Scout."""
 
+import operator
 from typing import Annotated, Any, TypedDict
 from langchain_core.messages import BaseMessage
 from langgraph.graph.message import add_messages
@@ -44,8 +45,8 @@ class ScoutState(TypedDict, total=False):
     # Counter of model-tool loop iterations in fetch_postings to prevent infinite loops.
     tool_call_rounds: int
 
-    # Per-posting structured extractions (skills, seniority, normalised_title) from LLM batches.
-    batch_results: list[dict[str, Any]]
+    # Per-posting structured extractions (skills, seniority, normalised_title) merged via operator.add across parallel Send() batches.
+    batch_results: Annotated[list[dict[str, Any]], operator.add]
 
     # Deterministic market metrics computed in Python (counts, salary stats, skills, outlook).
     metrics: dict[str, Any]

@@ -6,7 +6,8 @@ from langgraph.prebuilt import ToolNode
 
 from scout.nodes import (
     aggregate,
-    analyse_batches,
+    analyse_batch,
+    approve_plan,
     assess_clarity,
     broaden_search,
     clarify,
@@ -31,11 +32,12 @@ def build_graph(checkpointer=None):
     builder.add_node("assess_clarity", assess_clarity)
     builder.add_node("clarify", clarify)
     builder.add_node("plan_search", plan_search)
+    builder.add_node("approve_plan", approve_plan)
     builder.add_node("fetch_postings", fetch_postings)
     builder.add_node("tools", ToolNode([search_adzuna_jobs]))
     builder.add_node("dedupe_filter", dedupe_filter)
     builder.add_node("broaden_search", broaden_search)
-    builder.add_node("analyse_batches", analyse_batches)
+    builder.add_node("analyse_batch", analyse_batch)
     builder.add_node("aggregate", aggregate)
     builder.add_node("write_brief", write_brief)
 
@@ -49,7 +51,9 @@ def build_graph(checkpointer=None):
     )
     builder.add_edge("clarify", "assess_clarity")
 
-    builder.add_edge("plan_search", "fetch_postings")
+    builder.add_edge("plan_search", "approve_plan")
+    builder.add_edge("approve_plan", "fetch_postings")
+
     builder.add_conditional_edges(
         "fetch_postings",
         route_tool_calls,
@@ -60,11 +64,11 @@ def build_graph(checkpointer=None):
     builder.add_conditional_edges(
         "dedupe_filter",
         route_after_dedupe,
-        {"broaden_search": "broaden_search", "analyse_batches": "analyse_batches"},
+        {"broaden_search": "broaden_search", "analyse_batch": "analyse_batch"},
     )
     builder.add_edge("broaden_search", "fetch_postings")
 
-    builder.add_edge("analyse_batches", "aggregate")
+    builder.add_edge("analyse_batch", "aggregate")
     builder.add_edge("aggregate", "write_brief")
     builder.add_edge("write_brief", END)
 

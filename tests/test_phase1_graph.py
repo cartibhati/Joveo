@@ -86,7 +86,11 @@ def test_clarify_interrupt_and_resume(monkeypatch):
     assert "What type of Engineer" in res1["__interrupt__"][0].value["questions"][0]
 
     res2 = graph.invoke(Command(resume="Software Engineer in Austin"), config=cfg)
-    assert "__interrupt__" not in res2
-    assert res2["user_answers"] == ["Software Engineer in Austin"]
-    assert res2["clarify_count"] == 1
+    assert "__interrupt__" in res2
+    assert "plan" in res2["__interrupt__"][0].value
+
+    res3 = graph.invoke(Command(resume="ok"), config=cfg)
+    assert "__interrupt__" not in res3
+    assert res3["user_answers"] == ["Software Engineer in Austin"]
+    assert res3["clarify_count"] == 1
 
