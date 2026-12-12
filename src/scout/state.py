@@ -36,6 +36,9 @@ class ScoutState(TypedDict, total=False):
     # Unfiltered job postings returned by Adzuna tool calls before deduplication.
     raw_postings: list[dict[str, Any]]
 
+    # Total open postings reported by Adzuna's `count` field on the first successful search.
+    total_market_count: int
+
     # Deduplicated and cleaned job postings passed to batch analysis and Python metrics.
     postings: list[dict[str, Any]]
 

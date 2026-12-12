@@ -1,24 +1,25 @@
 # Talent Market Brief
 
 ## Summary
-The talent market for Data Analyst in Bangalore features 24 active postings from 22 unique employers, indicating a healthy flow of opportunities. With 9 positions posted in the last 7 days and a median listing age of 8.9 days, hiring managers can expect steady candidate engagement. Salaries are largely undisclosed, making competitive positioning reliant on top requested skills.
+There are 213 open postings on Adzuna; analysed a sample of 73 for Data Analyst in Bangalore. The market features moderate hiring velocity with 23 postings in the last 7 days and 63 unique employers.
 
 ## Hiring Outlook
-**Favourable** — Moderate demand (24 postings across 22 employers, 9 in the last 7 days) with manageable competition.
+**Competitive** — 213 open postings on Adzuna (63 unique employers in n=73 sample, 23 in last 7 days); pay transparency (10%) and clear skill positioning matter.
 
 ## Key Insights
-- **[Medium | n=24]** Out of 24 total postings, 9 were posted in the last 7 days, showing active market momentum.
-- **[Low | n=24]** Only 2 postings disclosed salary details, limiting direct pay benchmarking.
-- **[Medium | n=24]** SQL is the most demanded skill, appearing in 3 out of 24 postings.
+- **[High | n=73]** There are 213 open postings on Adzuna; analysed a sample of 73.
+- **[Low | n=7]** Salary data is available in 7 out of 73 postings, showing a median salary of INR 1,100,000.
+- **[Low | n=5]** SQL is the top requested skill appearing in 5 out of 73 sampled postings.
 
 ## Recommendations
 - **Suggested Title:** Data Analyst
-- **Salary Band:** INR 1487500 - 1562500
-- **Top Skills to Lead With:** SQL, Power BI, Data Analytics, Power Query, DAX, UPI, SAS, Python, Risk Analytics, PL/SQL
+- **Salary Band:** INR 900,000 - 1,525,000 (Median: INR 1,100,000) [directional, n=7]
+- **Top Skills to Lead With:** SQL (5/73), AI (4/73), Salesforce (4/73), Python (3/73), Data Analytics (3/73), Business Intelligence (3/73)
 
 ## Run Notes
-- **Postings Analysed:** 24
+- **Postings Analysed:** 73
 - **Assumptions & Limitations:**
-  - Assumed no specific seniority requirement given it was left blank.
-  - Assumed no remote preference specified, focusing on on-site or general listings in Bangalore.
+  - No specific seniority specified; assuming open seniority.
+  - No specific remote preference specified; assuming on-site or hybrid in Bangalore.
+  - No currency specified; assuming local currency (INR).
   - Adzuna descriptions are truncated snippets; skill extraction reflects snippet mentions only.

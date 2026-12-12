@@ -17,8 +17,8 @@ The graph has two explicit `interrupt()` pauses, persisted per `thread_id` via `
 Because state is checkpointed by `thread_id`, both the CLI (`app.py`) and Streamlit UI (`ui.py`) drive the exact same graph without blocking in-process.
 
 ## 3. Failure Modes
-- **Snippet truncation:** Adzuna returns ~500-character description snippets, so skill counts under-report skills mentioned late in full job descriptions.
-- **Low pay disclosure:** In markets like India, most postings omit pay or carry Adzuna's `salary_is_predicted == "1"` estimate (which we exclude), leaving salary bands at `Low` confidence or `Not disclosed`.
+- **Snippet truncation:** Adzuna returns ~500-character description snippets, so skill counts under-report skills mentioned late in full job descriptions. To avoid noise from one-off mentions, we filter out skills appearing in fewer than `MIN_SKILL_POSTINGS = 3` postings.
+- **Low pay disclosure:** In markets like India, most postings omit pay or carry Adzuna's `salary_is_predicted == "1"` estimate (which we exclude). We enforce `MIN_SALARY_SAMPLE_WEAK = 5` (below 5 shows `Insufficient pay data`) and `MIN_SALARY_SAMPLE_STRONG = 10` (5–9 shows a `directional` Low-confidence band).
 - **Hourly/monthly magnitude heuristics:** Detecting hourly vs. monthly vs. annual pay by numeric thresholds can misclassify edge-case part-time annual salaries or executive monthly retainers.
 - **Location mapping:** Non-standard or multi-city location strings rely on the LLM's 2-letter country mapping in `plan_search`; obscure regions not supported by Adzuna fail gracefully with logged tool errors.
 
@@ -26,3 +26,4 @@ Because state is checkpointed by `thread_id`, both the CLI (`app.py`) and Stream
 - Replace `MemorySaver` with a persistent checkpointer (`SqliteSaver` / Postgres) and add a `LangGraph Store` for cross-run user preferences (e.g., default currency).
 - Add a second public jobs source or full-description fetch (where terms permit) to eliminate snippet-truncation bias.
 - Add live FX rate lookup with caching and expose a simple FastAPI endpoint for CRM/ATS integration.
+

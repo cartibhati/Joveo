@@ -24,7 +24,7 @@ def test_skill_alias_merge_and_once_per_posting():
         {"posting_id": "1", "skills": ["Postgres", "PostgreSQL", "Python", "py"]},
         {"posting_id": "2", "skills": ["JS", "JavaScript", "SQL"]},
     ]
-    top = compute_skill_metrics(extractions, total_postings=2)
+    top = compute_skill_metrics(extractions, total_postings=2, min_postings=1)
     counts = {item["skill"]: item["count"] for item in top}
     assert counts["PostgreSQL"] == 1
     assert counts["Python"] == 1
@@ -51,26 +51,31 @@ def test_salary_metrics_predicted_excluded_hourly_monthly_and_outliers():
         {"id": "4", "salary_min": 100000, "salary_max": 120000, "salary_is_predicted": "0"},
         # Annual USD -> 100,000
         {"id": "5", "salary_min": 100000, "salary_max": 100000, "salary_is_predicted": "0"},
+        # Annual USD -> 102,000 (brings valid disclosed sample to 5)
+        {"id": "5b", "salary_min": 102000, "salary_max": 102000, "salary_is_predicted": "0"},
         # Extreme outlier -> 5,000,000 (dropped by 1.5*IQR)
         {"id": "6", "salary_min": 5000000, "salary_max": 5000000, "salary_is_predicted": "0"},
     ]
     stats, notes = compute_salary_metrics(postings, country="us")
     assert stats["currency"] == "USD"
     assert stats["converted"] is False
-    assert stats["disclosed_count"] == 4  # 1 predicted excluded, 1 outlier dropped
+    assert stats["disclosed_count"] == 5  # 1 predicted excluded, 1 outlier dropped
     assert stats["median"] == 102000
+    assert "directional" in stats["band_text"]
     assert any("predicted" in n.lower() for n in notes)
     assert any("outlier" in n.lower() for n in notes)
 
 
 def test_salary_metrics_explicit_fx_conversion():
     postings = [
-        {"id": "1", "salary_min": 1000000, "salary_max": 1000000, "salary_is_predicted": "0"},
+        {"id": str(i), "salary_min": 1000000, "salary_max": 1000000, "salary_is_predicted": "0"}
+        for i in range(5)
     ]
     stats, notes = compute_salary_metrics(postings, country="in", target_currency="USD")
     assert stats["currency"] == "USD"
     assert stats["converted"] is True
     assert stats["median"] == 11800
+    assert "11,800" in stats["band_text"]
     assert any("approximate" in n.lower() and "as of" in n.lower() for n in notes)
 
 

@@ -108,3 +108,13 @@ The core rule is **LLM extracts, Python computes**. Every number in the brief is
 - **Why `interrupt()` + `MemorySaver`?** Suspends execution cleanly on a `thread_id` without blocking a process, enabling both CLI and Streamlit UI to resume with `Command(resume=...)`.
 - **Why `LLM extracts, Python computes`?** Prevents hallucinated medians, percentages, and confidence tags; every number in `brief.md` is traceable to `metrics.py`.
 - **How are edge cases handled?** `MAX_CLARIFY_ROUNDS=2`, `MAX_TOOL_CALL_ROUNDS=4`, `MAX_SEARCH_RETRIES=2`, `tenacity` backoff on Adzuna 429/timeouts with structured error dicts, `with_retry` + `with_fallbacks` on structured LLM calls, and `Send` API batching at 50 postings for `>200` results.
+
+---
+
+## Output-Quality Fixes (Post-Phase 4)
+
+- **`total_market_count` (`state.py`, `nodes.py`, `metrics.py`)**: Captures Adzuna's `count` on the first successful `ToolMessage` so `HiringOutlook` and the brief summary distinguish total open market volume (`N open postings on Adzuna`) from the fetched sample (`M`).
+- **`MIN_SALARY_SAMPLE_WEAK = 5` & `MIN_SALARY_SAMPLE_STRONG = 10` (`metrics.py`)**: Prevents misleading percentile bands on tiny samples (`<5` -> `Insufficient pay data`, `5–9` -> `directional` + `Low`).
+- **Per-insight confidence (`write_brief`)**: Recomputes `ins.confidence = compute_confidence(ins.n_postings)` in Python so an insight with `n=5` can never be tagged `High`.
+- **`MIN_SKILL_POSTINGS = 3` (`metrics.py`)**: Filters noisy single-posting skills and formats each as `"Skill (count/total)"`.
+- **Clarified title (`plan_search` + `write_brief`)**: Stores `clarified_role` from `SearchPlan.title_variants[0]` so `suggested_title` reflects the clarified role (e.g., `"Software Engineer"`, not `"Engineer"`).

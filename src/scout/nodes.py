@@ -15,10 +15,11 @@ from scout.config import (
     MIN_POSTINGS_THRESHOLD,
     get_llm,
 )
-from scout.metrics import compute_all_metrics
+from scout.metrics import compute_all_metrics, compute_confidence
 from scout.schemas import (
     BatchExtractionResult,
     ClarityAssessment,
+    HiringOutlook,
     MarketBrief,
     RunNotes,
     SearchPlan,
@@ -51,6 +52,7 @@ def intake(state: ScoutState) -> dict[str, Any]:
         "clarify_count": state.get("clarify_count") or 0,
         "assumptions": state.get("assumptions") or [],
         "raw_postings": [],
+        "total_market_count": 0,
         "postings": [],
         "retry_count": 0,
         "tool_call_rounds": 0,
@@ -148,6 +150,10 @@ def plan_search(state: ScoutState, llm=None) -> dict[str, Any]:
     plan: SearchPlan = _structured_llm(SearchPlan, llm=llm).invoke(prompt)
     plan_dict = plan.model_dump()
     req["country"] = plan.country.lower()
+    if plan.title_variants:
+        req["clarified_role"] = plan.title_variants[0]
+    if plan.location:
+        req["clarified_location"] = plan.location
 
     return {
         "request": req,
@@ -222,10 +228,11 @@ def route_tool_calls(state: ScoutState) -> str:
 
 
 def dedupe_filter(state: ScoutState) -> dict[str, Any]:
-    """Extract postings from ToolMessages, log any API errors, and deduplicate."""
+    """Extract postings from ToolMessages, capture total Adzuna count, and deduplicate."""
     raw: list[dict[str, Any]] = []
     run_notes = list(state.get("run_notes") or [])
     errors = list(state.get("errors") or [])
+    total_market_count = state.get("total_market_count", 0)
 
     for msg in state.get("messages") or []:
         if not isinstance(msg, ToolMessage):
@@ -236,6 +243,8 @@ def dedupe_filter(state: ScoutState) -> dict[str, Any]:
             continue
         if not isinstance(payload, dict):
             continue
+        if payload.get("ok") is True and not total_market_count and payload.get("count"):
+            total_market_count = int(payload["count"])
         if payload.get("ok") is False and payload.get("error"):
             err = str(payload["error"])
             if err not in errors:
@@ -275,6 +284,7 @@ def dedupe_filter(state: ScoutState) -> dict[str, Any]:
 
     return {
         "raw_postings": raw,
+        "total_market_count": total_market_count or len(deduped),
         "postings": deduped,
         "run_notes": run_notes,
         "errors": errors,
@@ -383,11 +393,13 @@ def aggregate(state: ScoutState) -> dict[str, Any]:
     country = req.get("country") or (state.get("search_plan") or {}).get("country") or "us"
     currency = req.get("currency") or ""
 
+    market_count = state.get("total_market_count") or len(postings)
     metrics, salary_notes = compute_all_metrics(
         postings=postings,
         extractions=extractions,
         country=country,
         target_currency=currency,
+        total_market_count=market_count,
     )
 
     run_notes = list(state.get("run_notes") or [])
@@ -417,20 +429,32 @@ def write_brief(state: ScoutState, llm=None) -> dict[str, Any]:
     assumptions = list(state.get("assumptions") or [])
     run_notes = list(state.get("run_notes") or [])
 
-    role_label = req.get("role", "the target role")
-    loc_label = req.get("location", "the target location")
+    effective_role = (
+        req.get("clarified_role")
+        or ((state.get("search_plan") or {}).get("title_variants") or [None])[0]
+        or req.get("role", "the target role")
+    )
+    effective_loc = (
+        req.get("clarified_location")
+        or (state.get("search_plan") or {}).get("location")
+        or req.get("location", "the target location")
+    )
+    market_count = metrics.get("total_market_count", len(postings))
+    sample_size = metrics.get("posting_count", len(postings))
+    salary_info = metrics.get("salary") or {}
+
     prompt = (
-        f"Write a concise, evidence-backed Talent Market Brief about the target role '{role_label}' "
-        f"in '{loc_label}' (the audience reading this brief is a Customer Success Manager, NOT the job role).\n"
+        f"Write a concise, evidence-backed Talent Market Brief about the target role '{effective_role}' "
+        f"in '{effective_loc}' (the audience reading this brief is a Customer Success Manager, NOT the job role).\n"
         "STRICT RULES:\n"
-        f"1. Suggested Title and Summary MUST be about '{role_label}' in '{loc_label}'.\n"
-        "2. Every number you cite MUST come directly from the computed metrics JSON below. Do NOT invent numbers.\n"
-        "3. Use the exact confidence tags from metrics['confidence'] and exact n_postings counts.\n"
-        "4. Use the exact hiring_outlook label and reason from metrics['hiring_outlook'].\n"
-        "5. If metrics['salary']['disclosed_count'] == 0, set salary_band to 'Not disclosed' and state "
-        "explicitly that no postings disclosed pay. Otherwise use p25 - p75 (and median) from metrics['salary'].\n"
-        "6. If metrics['salary']['converted'] is True, state explicitly that salaries were converted using "
-        "approximate FX rates.\n"
+        f"1. Suggested Title and Summary MUST use '{effective_role}' in '{effective_loc}' (not a vague unclarified title).\n"
+        f"2. Summary and volume insight MUST state '{market_count:,} open postings on Adzuna; analysed a sample of {sample_size}'.\n"
+        "3. Every number you cite MUST come directly from the computed metrics JSON below. Format all numbers with thousands separators.\n"
+        "4. Each insight's n_postings MUST equal the number of postings supporting THAT specific claim "
+        f"(e.g. volume insight n_postings={sample_size}, salary insight n_postings={salary_info.get('disclosed_count', 0)}, "
+        "skill insight n_postings=that specific skill's count from metrics['top_skills']).\n"
+        "5. Use the exact hiring_outlook from metrics['hiring_outlook'].\n"
+        "6. If metrics['salary']['converted'] is True, state explicitly that salaries were converted using approximate FX rates.\n"
         "7. Summary must be 2-3 sentences.\n\n"
         f"Request: {json.dumps(req)}\n"
         f"Computed Metrics JSON:\n{json.dumps(metrics, indent=2)}\n"
@@ -438,6 +462,20 @@ def write_brief(state: ScoutState, llm=None) -> dict[str, Any]:
     )
 
     brief_obj: MarketBrief = _structured_llm(MarketBrief, llm=llm).invoke(prompt)
+
+    # Enforce deterministic fields in Python so LLM cannot drift on numbers/tags/title.
+    for ins in brief_obj.insights:
+        ins.confidence = compute_confidence(ins.n_postings)
+    if salary_info.get("band_text"):
+        brief_obj.recommendations.salary_band = salary_info["band_text"]
+    top_skill_displays = [s["display"] for s in (metrics.get("top_skills") or []) if "display" in s]
+    brief_obj.recommendations.top_skills = (
+        top_skill_displays or ["Insufficient recurring skills (<3 postings each)"]
+    )
+    if answers:
+        brief_obj.recommendations.suggested_title = effective_role
+    if metrics.get("hiring_outlook"):
+        brief_obj.hiring_outlook = HiringOutlook(**metrics["hiring_outlook"])
 
     # Guarantee audit fields are populated deterministically from state.
     combined_assumptions = list(dict.fromkeys(assumptions + run_notes))
