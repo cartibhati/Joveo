@@ -99,3 +99,12 @@ The core rule is **LLM extracts, Python computes**. Every number in the brief is
   - Adds a second `interrupt({"plan": plan})` after `plan_search` so the user can review or edit `title_variants`, `location`, `country`, or `max_days_old` before any Adzuna API calls run.
 - **`ui.py` (Streamlit)**:
   - Stores `graph` and `thread_id` in `st.session_state`, inspects `res["__interrupt__"][0].value` for `"questions"` or `"plan"`, and resumes via `Command(resume=...)` followed by `st.rerun()`.
+
+---
+
+## Phase 4: Quick Interview Cheat-Sheet
+
+- **Why `StateGraph` + `TypedDict`?** Explicit control flow, inspectable state at every step, and `add_messages` / `operator.add` reducers for tool loops and `Send` fan-out.
+- **Why `interrupt()` + `MemorySaver`?** Suspends execution cleanly on a `thread_id` without blocking a process, enabling both CLI and Streamlit UI to resume with `Command(resume=...)`.
+- **Why `LLM extracts, Python computes`?** Prevents hallucinated medians, percentages, and confidence tags; every number in `brief.md` is traceable to `metrics.py`.
+- **How are edge cases handled?** `MAX_CLARIFY_ROUNDS=2`, `MAX_TOOL_CALL_ROUNDS=4`, `MAX_SEARCH_RETRIES=2`, `tenacity` backoff on Adzuna 429/timeouts with structured error dicts, `with_retry` + `with_fallbacks` on structured LLM calls, and `Send` API batching at 50 postings for `>200` results.
