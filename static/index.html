@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Talent Market Scout</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-alt: #f0f4f8;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #dce3ec;
+      --brand: #2563eb;
+      --brand-hover: #1d4ed8;
+      --brand-text: #ffffff;
+      --high-bg: #dcfce7;
+      --high-fg: #166534;
+      --med-bg: #fef3c7;
+      --med-fg: #92400e;
+      --low-bg: #f1f5f9;
+      --low-fg: #475569;
+      --danger: #dc2626;
+      --shadow: 0 1px 3px rgb(15 23 42 / 0.06), 0 8px 24px rgb(15 23 42 / 0.04);
+      --radius: 14px;
+      color-scheme: light dark;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #111827;
+        --surface-alt: #1e293b;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --border: #263244;
+        --brand: #3b82f6;
+        --brand-hover: #60a5fa;
+        --brand-text: #0b1120;
+        --high-bg: #064e3b;
+        --high-fg: #a7f3d0;
+        --med-bg: #78350f;
+        --med-fg: #fde68a;
+        --low-bg: #1e293b;
+        --low-fg: #cbd5e1;
+        --danger: #f87171;
+        --shadow: 0 1px 3px rgb(0 0 0 / 0.35), 0 10px 28px rgb(0 0 0 / 0.25);
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 4rem;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-block-end: 1.75rem;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: clamp(1.5rem, 2.5vw, 2rem);
+      letter-spacing: -0.02em;
+    }
+
+    .brand-sub {
+      margin: 0.25rem 0 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.5rem;
+      box-shadow: var(--shadow);
+      margin-block-end: 1.5rem;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 1rem;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    input, select, textarea {
+      font: inherit;
+      font-size: max(1rem, 1em);
+      min-height: 48px;
+      padding: 0.65rem 0.85rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-alt);
+      color: var(--text);
+    }
+
+    input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible {
+      outline: 3px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    input:user-invalid {
+      border-color: var(--danger);
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-block-start: 1.25rem;
+      align-items: center;
+    }
+
+    button {
+      font: inherit;
+      font-weight: 600;
+      min-height: 48px;
+      padding: 0.65rem 1.25rem;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background-color 0.15s ease, transform 0.1s ease;
+    }
+
+    button.primary {
+      background: var(--brand);
+      color: var(--brand-text);
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--brand-hover);
+    }
+
+    button.secondary {
+      background: var(--surface-alt);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .steps-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-block-start: 1rem;
+    }
+
+    .step-pill {
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .step-pill.done {
+      background: var(--high-bg);
+      color: var(--high-fg);
+      border-color: transparent;
+    }
+
+    .step-pill.active {
+      background: var(--brand);
+      color: var(--brand-text);
+      border-color: transparent;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1rem;
+      margin-block-end: 1.5rem;
+    }
+
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.15rem 1.25rem;
+      box-shadow: var(--shadow);
+    }
+
+    .kpi-label {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .kpi-value {
+      font-size: 1.45rem;
+      font-weight: 700;
+      margin-block-start: 0.35rem;
+    }
+
+    .kpi-sub {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-block-start: 0.25rem;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .badge-High, .badge-Favourable { background: var(--high-bg); color: var(--high-fg); }
+    .badge-Medium, .badge-Competitive { background: var(--med-bg); color: var(--med-fg); }
+    .badge-Low, .badge-Hard { background: var(--low-bg); color: var(--low-fg); }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 1.5rem;
+    }
+
+    .skill-row {
+      margin-block-end: 0.85rem;
+    }
+
+    .skill-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin-block-end: 0.3rem;
+    }
+
+    .bar-track {
+      height: 10px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: var(--brand);
+      border-radius: 999px;
+    }
+
+    .insight-item {
+      padding: 0.85rem 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .insight-item:last-child { border-bottom: none; }
+
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      max-block-size: min(460px, 70vh);
+      container-type: inline-size;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 0.9rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 0.75rem 0.9rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    thead th {
+      position: sticky;
+      inset-block-start: 0;
+      background: var(--surface-alt);
+      z-index: 1;
+      font-weight: 700;
+    }
+
+    @container (width < 600px) {
+      table, thead, tbody, tr, th, td { display: block; }
+      thead { display: none; }
+      tr { margin-block-end: 1rem; border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem; }
+      td { border-bottom: none; padding: 0.35rem 0.5rem; }
+      td::before { content: attr(data-label) ": "; font-weight: 700; color: var(--muted); }
+    }
+
+    .hidden { display: none !important; }
+    .error-banner {
+      background: rgb(220 38 38 / 0.12);
+      border: 1px solid var(--danger);
+      color: var(--danger);
+      padding: 0.9rem 1rem;
+      border-radius: 10px;
+      margin-block-end: 1rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1 class="brand-title">Talent Market Scout</h1>
+        <p class="brand-sub">Human-in-the-loop LangGraph agent · Evidence-backed hiring intelligence</p>
+      </div>
+      <div id="export-actions" class="actions hidden" style="margin:0">
+        <button type="button" class="secondary" id="dl-md">Download brief.md</button>
+        <button type="button" class="secondary" id="dl-json">Download brief.json</button>
+      </div>
+    </header>
+
+    <section class="card" aria-labelledby="search-heading">
+      <h2 id="search-heading" style="margin-top:0;font-size:1.1rem;">Hiring Request</h2>
+      <form id="scout-form">
+        <div class="form-grid">
+          <div class="field">
+            <label for="role">Role <span aria-hidden="true">*</span></label>
+            <input id="role" name="role" required placeholder="e.g. Data Analyst or Engineer">
+          </div>
+          <div class="field">
+            <label for="location">Location <span aria-hidden="true">*</span></label>
+            <input id="location" name="location" required placeholder="e.g. Bangalore or Texas">
+          </div>
+          <div class="field">
+            <label for="seniority">Seniority</label>
+            <input id="seniority" name="seniority" placeholder="optional">
+          </div>
+          <div class="field">
+            <label for="remote">Work Mode</label>
+            <select id="remote" name="remote">
+              <option value="">Any</option>
+              <option value="remote">Remote</option>
+              <option value="hybrid">Hybrid</option>
+              <option value="onsite">On-site</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="currency">Currency</label>
+            <input id="currency" name="currency" placeholder="Local default (e.g. USD, INR)">
+          </div>
+        </div>
+        <div class="actions">
+          <button type="submit" class="primary" id="run-btn">Run Market Scout</button>
+          <span id="status-text" role="status" aria-live="polite" style="color:var(--muted);font-size:0.9rem;"></span>
+        </div>
+      </form>
+      <div id="steps-bar" class="steps-bar hidden" aria-label="Agent pipeline progress"></div>
+    </section>
+
+    <div id="error-box" class="error-banner hidden" role="alert"></div>
+
+    <section id="clarify-card" class="card hidden" aria-labelledby="clarify-heading">
+      <h2 id="clarify-heading" style="margin-top:0;">Clarifying Questions</h2>
+      <p style="color:var(--muted);margin-top:0;">The request needs a quick clarification before searching Adzuna.</p>
+      <ol id="questions-list"></ol>
+      <form id="clarify-form">
+        <div class="field">
+          <label for="clarify-answer">Your Answer <span aria-hidden="true">*</span></label>
+          <input id="clarify-answer" name="clarify_answer" required placeholder="e.g. Software Engineer in Austin, Texas">
+        </div>
+        <div class="actions">
+          <button type="submit" class="primary" id="clarify-btn">Submit &amp; Resume</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="plan-card" class="card hidden" aria-labelledby="plan-heading">
+      <h2 id="plan-heading" style="margin-top:0;">Approve or Edit Search Plan</h2>
+      <p style="color:var(--muted);margin-top:0;">Review the Adzuna search parameters before fetching live postings.</p>
+      <form id="plan-form">
+        <div class="form-grid">
+          <div class="field">
+            <label for="plan-titles">Title Variants (comma-separated)</label>
+            <input id="plan-titles" name="titles" required>
+          </div>
+          <div class="field">
+            <label for="plan-location">Location</label>
+            <input id="plan-location" name="location">
+          </div>
+          <div class="field">
+            <label for="plan-country">Country Code</label>
+            <input id="plan-country" name="country" required maxlength="2">
+          </div>
+          <div class="field">
+            <label for="plan-days">Max Days Old</label>
+            <input id="plan-days" name="max_days_old" type="number" min="1" max="365" required>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="submit" class="primary" id="plan-btn">Approve &amp; Fetch Postings</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="results-section" class="hidden">
+      <div class="kpi-grid" id="kpi-grid"></div>
+
+      <div class="card">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;">
+          <h2 style="margin:0;font-size:1.15rem;">Executive Summary &amp; Hiring Outlook</h2>
+          <span id="outlook-badge" class="badge"></span>
+        </div>
+        <p id="summary-text" style="margin-block:0.85rem 0.5rem;font-size:1.02rem;"></p>
+        <p id="outlook-reason" style="margin:0;color:var(--muted);font-size:0.92rem;"></p>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h2 style="margin-top:0;font-size:1.1rem;">Evidence-Backed Insights</h2>
+          <div id="insights-list"></div>
+        </div>
+        <div class="card">
+          <h2 style="margin-top:0;font-size:1.1rem;">Top Requested Skills</h2>
+          <div id="skills-chart"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 style="margin-top:0;font-size:1.1rem;">Recommendations &amp; Run Notes</h2>
+        <div id="recommendations-box" style="margin-block-end:1rem;"></div>
+        <details>
+          <summary style="cursor:pointer;font-weight:600;color:var(--muted);">Audit Trail &amp; Limitations</summary>
+          <ul id="run-notes-list" style="margin-block-start:0.75rem;color:var(--muted);font-size:0.9rem;"></ul>
+        </details>
+      </div>
+
+      <div class="card">
+        <h2 id="evidence-heading" style="margin-top:0;font-size:1.1rem;">Sampled Adzuna Postings</h2>
+        <div tabindex="0" role="region" aria-labelledby="evidence-heading" class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Title</th>
+                <th>Company</th>
+                <th>Location</th>
+                <th>Posted</th>
+                <th>Link</th>
+              </tr>
+            </thead>
+            <tbody id="postings-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const PIPELINE = [
+      "intake", "assess_clarity", "clarify", "plan_search", "approve_plan",
+      "fetch_postings", "tools", "dedupe_filter", "broaden_search",
+      "analyse_batch", "aggregate", "write_brief"
+    ];
+
+    let currentThreadId = null;
+    let lastResult = null;
+    const completedNodes = new Set();
+
+    const $ = (id) => document.getElementById(id);
+
+    function renderSteps(activeNode = null) {
+      const bar = $("steps-bar");
+      bar.classList.remove("hidden");
+      bar.replaceChildren();
+      for (const step of PIPELINE) {
+        if (!completedNodes.has(step) && step !== activeNode && (step === "clarify" || step === "broaden_search")) {
+          continue;
+        }
+        const pill = document.createElement("span");
+        pill.className = "step-pill" + (completedNodes.has(step) ? " done" : step === activeNode ? " active" : "");
+        pill.textContent = step.replaceAll("_", " ");
+        bar.appendChild(pill);
+      }
+    }
+
+    function setBusy(busy, msg = "") {
+      $("run-btn").disabled = busy;
+      $("clarify-btn").disabled = busy;
+      $("plan-btn").disabled = busy;
+      $("status-text").textContent = msg;
+    }
+
+    function showError(msg) {
+      const box = $("error-box");
+      box.textContent = msg;
+      box.classList.remove("hidden");
+    }
+
+    async function consumeSSE(response) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const parts = buffer.split("\n\n");
+        buffer = parts.pop();
+
+        for (const chunk of parts) {
+          let eventName = "message";
+          let dataLine = "";
+          for (const line of chunk.split("\n")) {
+            if (line.startsWith("event: ")) eventName = line.slice(7).trim();
+            if (line.startsWith("data: ")) dataLine += line.slice(6);
+          }
+          if (!dataLine) continue;
+          const data = JSON.parse(dataLine);
+
+          if (eventName === "node") {
+            completedNodes.add(data.node);
+            currentThreadId = data.thread_id;
+            renderSteps(data.node);
+            $("status-text").textContent = `Running: ${data.node.replaceAll("_", " ")}...`;
+          } else if (eventName === "interrupt") {
+            currentThreadId = data.thread_id;
+            setBusy(false, "Waiting for your input.");
+            handleInterrupt(data.payload);
+          } else if (eventName === "complete") {
+            lastResult = data;
+            setBusy(false, "Analysis complete.");
+            renderResults(data);
+          } else if (eventName === "error") {
+            setBusy(false, "");
+            showError(data.message || "Unexpected error.");
+          }
+        }
+      }
+    }
+
+    function handleInterrupt(payload) {
+      if (payload.questions) {
+        const list = $("questions-list");
+        list.replaceChildren();
+        for (const q of payload.questions) {
+          const li = document.createElement("li");
+          li.textContent = q;
+          list.appendChild(li);
+        }
+        $("clarify-answer").value = "";
+        $("clarify-card").classList.remove("hidden");
+        $("clarify-answer").focus();
+      } else if (payload.plan) {
+        const p = payload.plan;
+        $("plan-titles").value = (p.title_variants || []).join(", ");
+        $("plan-location").value = p.location || "";
+        $("plan-country").value = p.country || "us";
+        $("plan-days").value = p.max_days_old || 30;
+        $("plan-card").classList.remove("hidden");
+        $("plan-titles").focus();
+      }
+    }
+
+    function addKpi(grid, label, value, sub) {
+      const div = document.createElement("div");
+      div.className = "kpi";
+      const l = document.createElement("div"); l.className = "kpi-label"; l.textContent = label;
+      const v = document.createElement("div"); v.className = "kpi-value"; v.textContent = value;
+      const s = document.createElement("div"); s.className = "kpi-sub"; s.textContent = sub;
+      div.append(l, v, s);
+      grid.appendChild(div);
+    }
+
+    function renderResults(data) {
+      const { brief, metrics, postings } = data;
+      $("clarify-card").classList.add("hidden");
+      $("plan-card").classList.add("hidden");
+      $("results-section").classList.remove("hidden");
+      $("export-actions").classList.remove("hidden");
+
+      const grid = $("kpi-grid");
+      grid.replaceChildren();
+      addKpi(
+        grid,
+        "Open Market Volume",
+        (metrics.total_market_count || 0).toLocaleString(),
+        `Sample analysed: ${metrics.posting_count || 0} postings`
+      );
+      addKpi(
+        grid,
+        "Unique Employers",
+        String(metrics.employers?.unique_employers || 0),
+        `${metrics.recency?.posted_last_7_days || 0} posted in last 7 days`
+      );
+      addKpi(
+        grid,
+        "Salary Band",
+        brief.recommendations?.salary_band || "Not disclosed",
+        `${Math.round((metrics.salary?.disclosed_share || 0) * 100)}% disclosed pay`
+      );
+      addKpi(
+        grid,
+        "Suggested Title",
+        brief.recommendations?.suggested_title || "-",
+        `Median age: ${metrics.recency?.median_age_days ?? "-"} days`
+      );
+
+      const outlook = brief.hiring_outlook || {};
+      const badge = $("outlook-badge");
+      badge.textContent = outlook.label || "Unknown";
+      badge.className = "badge badge-" + (outlook.label || "Low").split(" ")[0];
+      $("summary-text").textContent = brief.summary || "";
+      $("outlook-reason").textContent = outlook.reason || "";
+
+      const insList = $("insights-list");
+      insList.replaceChildren();
+      for (const ins of brief.insights || []) {
+        const row = document.createElement("div");
+        row.className = "insight-item";
+        const b = document.createElement("span");
+        b.className = `badge badge-${ins.confidence}`;
+        b.textContent = `${ins.confidence} · n=${ins.n_postings}`;
+        const p = document.createElement("p");
+        p.style.margin = "0.4rem 0 0";
+        p.textContent = ins.text;
+        row.append(b, p);
+        insList.appendChild(row);
+      }
+
+      const skillsChart = $("skills-chart");
+      skillsChart.replaceChildren();
+      const skills = metrics.top_skills || [];
+      if (!skills.length) {
+        const empty = document.createElement("p");
+        empty.style.color = "var(--muted)";
+        empty.textContent = "No recurring skills met the >=3 postings threshold.";
+        skillsChart.appendChild(empty);
+      } else {
+        const maxCnt = Math.max(...skills.map((s) => s.count), 1);
+        for (const s of skills) {
+          const row = document.createElement("div");
+          row.className = "skill-row";
+          const head = document.createElement("div");
+          head.className = "skill-head";
+          const name = document.createElement("span"); name.textContent = s.skill;
+          const cnt = document.createElement("span"); cnt.textContent = `${s.count}/${metrics.posting_count}`;
+          head.append(name, cnt);
+          const track = document.createElement("div"); track.className = "bar-track";
+          const fill = document.createElement("div"); fill.className = "bar-fill";
+          fill.style.width = `${Math.round((s.count / maxCnt) * 100)}%`;
+          track.appendChild(fill);
+          row.append(head, track);
+          skillsChart.appendChild(row);
+        }
+      }
+
+      const recBox = $("recommendations-box");
+      recBox.replaceChildren();
+      const recP = document.createElement("p");
+      recP.style.margin = "0";
+      recP.textContent = `Lead job description with: ${(brief.recommendations?.top_skills || []).join(", ")}`;
+      recBox.appendChild(recP);
+
+      const notesList = $("run-notes-list");
+      notesList.replaceChildren();
+      for (const a of brief.run_notes?.assumptions || []) {
+        const li = document.createElement("li");
+        li.textContent = a;
+        notesList.appendChild(li);
+      }
+
+      const tbody = $("postings-tbody");
+      tbody.replaceChildren();
+      for (const p of postings || []) {
+        const tr = document.createElement("tr");
+        const cells = [
+          ["Title", p.title || ""],
+          ["Company", p.company || ""],
+          ["Location", p.location || ""],
+          ["Posted", (p.created || "").slice(0, 10)],
+        ];
+        for (const [label, val] of cells) {
+          const td = document.createElement("td");
+          td.dataset.label = label;
+          td.textContent = val;
+          tr.appendChild(td);
+        }
+        const linkTd = document.createElement("td");
+        linkTd.dataset.label = "Link";
+        if (p.redirect_url) {
+          const a = document.createElement("a");
+          a.href = p.redirect_url;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.textContent = "View";
+          linkTd.appendChild(a);
+        }
+        tr.appendChild(linkTd);
+        tbody.appendChild(tr);
+      }
+    }
+
+    $("scout-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      $("error-box").classList.add("hidden");
+      $("results-section").classList.add("hidden");
+      $("clarify-card").classList.add("hidden");
+      $("plan-card").classList.add("hidden");
+      completedNodes.clear();
+      setBusy(true, "Starting Talent Market Scout...");
+
+      const payload = {
+        role: $("role").value.trim(),
+        location: $("location").value.trim(),
+        seniority: $("seniority").value.trim(),
+        remote: $("remote").value,
+        currency: $("currency").value.trim(),
+      };
+      const res = await fetch("/api/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      await consumeSSE(res);
+    });
+
+    $("clarify-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const ans = $("clarify-answer").value.trim();
+      if (!ans || !currentThreadId) return;
+      $("clarify-card").classList.add("hidden");
+      setBusy(true, "Resuming with your answer...");
+      const res = await fetch("/api/resume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ thread_id: currentThreadId, resume_value: ans }),
+      });
+      await consumeSSE(res);
+    });
+
+    $("plan-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentThreadId) return;
+      $("plan-card").classList.add("hidden");
+      setBusy(true, "Fetching postings from Adzuna...");
+      const planEdit = {
+        title_variants: $("plan-titles").value.split(",").map((s) => s.trim()).filter(Boolean),
+        location: $("plan-location").value.trim(),
+        country: $("plan-country").value.trim().toLowerCase(),
+        max_days_old: Number($("plan-days").value) || 30,
+      };
+      const res = await fetch("/api/resume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ thread_id: currentThreadId, resume_value: planEdit }),
+      });
+      await consumeSSE(res);
+    });
+
+    function downloadText(filename, text, type) {
+      const blob = new Blob([text], { type });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    $("dl-md").addEventListener("click", () => {
+      if (lastResult?.markdown) downloadText("brief.md", lastResult.markdown, "text/markdown");
+    });
+    $("dl-json").addEventListener("click", () => {
+      if (lastResult?.brief) downloadText("brief.json", JSON.stringify(lastResult.brief, null, 2), "application/json");
+    });
+  </script>
+</body>
+</html>

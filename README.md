@@ -80,7 +80,13 @@ python app.py --role "Data Analyst" --location "Bangalore" --auto-approve-plan
 ```
 Outputs are written to `outputs/brief.json`, `outputs/brief.md`, and `outputs/questions_asked.md` (or `--out-dir <path>`).
 
-### Streamlit UI
+### Web UI (FastAPI + Modern Web UI)
+```bash
+uvicorn web_app:app --reload
+# Open http://127.0.0.1:8000
+```
+
+### Streamlit UI (minimal alternative)
 ```bash
 streamlit run ui.py
 ```
@@ -94,7 +100,9 @@ pytest -v
 
 ```text
 ├── app.py                  # Interactive CLI runner (interrupt/resume on thread_id)
-├── ui.py                   # Minimal Streamlit UI for both pauses
+├── web_app.py              # FastAPI SSE backend for the modern web UI
+├── static/index.html       # Responsive HTML/CSS/JS dashboard & HITL controls
+├── ui.py                   # Minimal Streamlit UI alternative
 ├── pyproject.toml          # Python >= 3.11 & pytest config
 ├── requirements.txt
 ├── .env.example
@@ -116,3 +124,4 @@ pytest -v
 - **Adzuna predicted salaries excluded:** Adzuna flags estimated pay with `salary_is_predicted == "1"`. We exclude predicted values so pay metrics reflect employer-disclosed salaries only, which often lowers the disclosed sample size (`n`).
 - **Country coverage & FX conversion:** Coverage is limited to Adzuna's supported country codes (`in`, `us`, `gb`, `ca`, `au`, `de`, `fr`, `nl`, `sg`). Salaries are reported in local currency by default; explicit cross-currency conversion uses a static approximate FX table logged in `run_notes`.
 - **Single-batch Adzuna fetch depth:** Bounded tool-call rounds (`MAX_TOOL_CALL_ROUNDS = 4`) cap API usage and latency, so very broad markets are sampled rather than exhaustively scraped.
+
